@@ -75,7 +75,7 @@ input[type="search"] {
   background: none; border: 0; border-bottom: 1px solid var(--grid); color: inherit; cursor: pointer;
 }
 .empty { color: var(--text-secondary); padding: 12px 0; }
-/* One scrolling row: 16 wrapped chips would push the sheet off a phone screen. */
+/* One scrolling row on phones: 16 wrapped chips would push the sheet off the screen. */
 #store-chips { border-top: 1px solid var(--grid); padding-top: 6px; flex-wrap: nowrap; overflow-x: auto; }
 #store-chips button { flex: none; }
 #store-head { font-size: 13px; color: var(--text-secondary); }
@@ -129,7 +129,7 @@ svg.chart .cross { stroke: var(--text-secondary); stroke-width: 1; }
 
 /* Phone: the open kit replaces the list; back brings the list back. */
 @media not all and (min-width: 900px) {
-  #tab-kit.kit-open #kit-list { display: none; }
+  #tab-kit.kit-open :is(#kit-controls, #kit-list) { display: none; }
 }
 
 /* Desktop: list and kit side by side; explore tabs get the width. 900px twin: DESKTOP_QUERY in app.js. */
@@ -138,7 +138,16 @@ svg.chart .cross { stroke: var(--text-secondary); stroke-width: 1; }
   /* The page is a fixed frame: header on top, panes below that scroll on their own. */
   .viz-root { height: 100vh; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow-y: auto; }
-  #tab-kit { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 24px; height: 100%; }
+  #tab-kit {
+    display: grid; grid-template: auto minmax(0, 1fr) / minmax(320px, 400px) 1fr;
+    gap: 8px 24px; height: 100%;
+  }
+  /* Controls span both panes: the list column is too narrow for 16 store chips. */
+  #kit-controls {
+    grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+    border-bottom: 1px solid var(--grid);
+  }
+  #store-chips { grid-column: 1 / -1; flex-wrap: wrap; overflow-x: visible; border-top: 0; margin-top: 0; padding-top: 0; }
   #kit-list, #kit-view { overflow-y: auto; min-height: 0; }
   #kit-list { padding-right: 8px; }
   #kit-view h2 { margin-top: 12px; }
@@ -160,10 +169,12 @@ svg.chart .cross { stroke: var(--text-secondary); stroke-width: 1; }
 
   <main>
     <section id="tab-kit" class="tab">
-      <div id="kit-list">
+      <div id="kit-controls">
         <input id="search" type="search" placeholder="Search a kit (e.g. gyan, epyon)" autocomplete="off">
         <div id="grade-chips" class="chips"></div>
         <div id="store-chips" class="chips"></div>
+      </div>
+      <div id="kit-list">
         <div id="store-head"></div>
         <ul id="results"></ul>
       </div>
