@@ -227,6 +227,13 @@ const STALE_DAYS = 21;
 const O = Object.freeze({ DATE: 0, KIT: 1, STORE: 2, PRICE: 3, STATUS: 4, SALE: 5 });
 const C = Object.freeze({ KIT: 0, STORE: 1, PRICE: 2, STATUS: 3, URL: 4, UPDATED: 5, SALE: 6 });
 
+// --- last check ---
+
+/** Newest price check. A midweek rebuild moves `built` without checking any price. */
+function lastChecked(data) {
+  return data.current.reduce((latest, row) => (latest > row[C.UPDATED] ? latest : row[C.UPDATED]), null);
+}
+
 // --- weeks ---
 
 const utc = (date) => new Date(`${date}T00:00:00Z`);
@@ -1008,7 +1015,7 @@ function closeKit() {
 }
 
 function wire() {
-  $("built").textContent = `Data as of ${DATA.built} · ${DATA.kits.filter((k) => k.tracked).length} kits · ${DATA.stores.length} stores`;
+  $("built").textContent = `Prices checked ${lastChecked(DATA) ?? "never"} · ${DATA.kits.filter((k) => k.tracked).length} kits · ${DATA.stores.length} stores`;
 
   document.querySelector("nav").addEventListener("click", (e) => {
     const tab = e.target.closest("button")?.dataset.tab;
