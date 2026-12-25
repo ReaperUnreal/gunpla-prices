@@ -69,6 +69,10 @@ input[type="search"] {
 }
 .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+/* Both groups flow as one row; the gap tells them apart. */
+#grade-chips, #availability-chips { display: contents; }
+#availability-chips button:first-child { margin-left: 12px; }
+
 #results { list-style: none; margin: 0; padding: 0; }
 #results button {
   display: block; width: 100%; min-height: 44px; text-align: left; padding: 8px 4px; font: inherit;
@@ -171,7 +175,10 @@ svg.chart .cross { stroke: var(--text-secondary); stroke-width: 1; }
     <section id="tab-kit" class="tab">
       <div id="kit-controls">
         <input id="search" type="search" placeholder="Search a kit (e.g. gyan, epyon)" autocomplete="off">
-        <div id="grade-chips" class="chips"></div>
+        <div class="chips">
+          <div id="grade-chips"></div>
+          <div id="availability-chips"></div>
+        </div>
         <div id="store-chips" class="chips"></div>
       </div>
       <div id="kit-list">
@@ -373,6 +380,27 @@ const freshSince = (today) => isoDate(new Date(utc(today).getTime() - STALE_DAYS
 
 const NO_TYPICAL = Infinity;
 const UNORDERABLE = new Set([Status.OUT_OF_STOCK, Status.DELISTED]);
+
+const Availability = Object.freeze({ IN_STOCK: "in_stock", ON_SALE: "on_sale" });
+
+const MEETS = Object.freeze({
+  [Availability.IN_STOCK]: (c) => c[C.STATUS] === Status.IN_STOCK,
+  // Stores leave the sale tag on sold-out listings; those can't be bought.
+  [Availability.ON_SALE]: (c) => c[C.SALE] === true && !UNORDERABLE.has(c[C.STATUS]),
+});
+
+/** Kits with one fresh listing that meets every wanted filter, at `storeId` or, when null, anywhere. */
+function filterAvailable(data, kitIds, { wanted, storeId, today }) {
+  if (!wanted.size) return kitIds;
+
+  const fresh = freshSince(today);
+  const matching = new Set(data.current
+    .filter((c) => storeId === null || c[C.STORE] === storeId)
+    .filter((c) => c[C.PRICE] !== null && c[C.UPDATED] >= fresh)
+    .filter((c) => [...wanted].every((w) => MEETS[w](c)))
+    .map((c) => c[C.KIT]));
+  return kitIds.filter((id) => matching.has(id));
+}
 
 function storeSheet(data, storeId, today) {
   const fresh = freshSince(today);
@@ -635,6 +663,7 @@ const state = {
   tab: Tab.KIT,
   query: "",
   grade: null,
+  availability: new Set(),
   store: null,
   kitId: null,
   trendBy: TrendBy.GRADE,
@@ -753,6 +782,11 @@ function renderGradeChips() {
     `<button data-grade="${esc(g ?? "")}" aria-pressed="${state.grade === g}">${esc(g ?? "All")}</button>`).join("");
 }
 
+const AVAILABILITY_LABELS = Object.freeze({
+  [Availability.IN_STOCK]: "In stock",
+  [Availability.ON_SALE]: "On sale",
+});
+
 function renderStoreChips() {
   $("store-chips").innerHTML = [null, ...DATA.stores.keys()].map((id) =>
     `<button data-store="${id ?? ""}" aria-pressed="${state.store === id}">${esc(id === null ? "Any store" : storeName(id))}</button>`).join("");
@@ -819,7 +853,14 @@ function sheetItem(r) {
 }
 
 function renderResults() {
-  const ids = searchKits(DATA.kits, state.query, state.grade);
+  const ids = filterAvailable(DATA, searchKits(DATA.kits, state.query, state.grade),
+    { wanted: state.availability, storeId: state.store, today: DATA.built });
+
+  // "Not tracked" would be wrong for a kit the filters merely hide.
+  if (!ids.length && state.availability.size) {
+    $("results").innerHTML = `<li class="empty">No kits match these filters.</li>`;
+    return;
+  }
 
   // A picked store turns the list into its price sheet, best deals first.
   if (state.store !== null) {
@@ -988,6 +1029,7 @@ function render() {
   if (state.tab === Tab.KIT) {
     $("tab-kit").classList.toggle("kit-open", state.kitId !== null);
     renderGradeChips();
+    toggleChips("availability-chips", Object.values(Availability), state.availability, (v) => AVAILABILITY_LABELS[v]);
     renderStoreChips();
     renderStoreHead();
     renderResults();
@@ -1034,6 +1076,13 @@ function wire() {
     if (!b) return;
     state.grade = b.dataset.grade || null;
     // Picking a grade means browsing again: close the open kit so results show.
+    closeKit();
+    render();
+  });
+  $("availability-chips").addEventListener("click", (e) => {
+    const value = e.target.closest("button")?.dataset.value;
+    if (!value) return;
+    toggle(state.availability, value);
     closeKit();
     render();
   });
